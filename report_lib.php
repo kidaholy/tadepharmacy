@@ -312,7 +312,7 @@ function reportFilterOptions(PDO $pdo): array {
         // filter dropdown can group them instead of mixing e.g. Antibiotics with Haircare.
         'categories' => $pdo->query("SELECT id, name, COALESCE(product_type, 'medicine') AS product_type FROM categories ORDER BY product_type, name COLLATE NOCASE")->fetchAll(),
         'suppliers'  => $pdo->query("SELECT id, name FROM suppliers ORDER BY name")->fetchAll(),
-        'cashiers'   => $pdo->query("SELECT id, full_name FROM users ORDER BY full_name")->fetchAll(),
+        'cashiers'   => $pdo->query("SELECT id, full_name FROM users WHERE " . visibleUsersWhere('users') . " ORDER BY full_name")->fetchAll(),
         'customers'  => $pdo->query("SELECT id, full_name AS name, phone FROM customers ORDER BY full_name LIMIT 200")->fetchAll(),
     ];
 }
@@ -1276,7 +1276,7 @@ function reportSalesCashiers(PDO $pdo, array $dates, array $filters): array {
                SUM(t.discount) AS discount,
                SUM(t.total_amount - t.discount) AS net
         FROM (
-            SELECT DISTINCT s.id, s.user_id, COALESCE(u.full_name, 'Unknown') AS label,
+            SELECT DISTINCT s.id, s.user_id, " . publicUserDisplayExpr('u', 'Unknown') . " AS label,
                    s.total_amount, s.discount
             FROM sales s $joins
             WHERE $day BETWEEN ? AND ? $extra
@@ -1288,7 +1288,7 @@ function reportSalesCashiers(PDO $pdo, array $dates, array $filters): array {
 
     $itemCtx = reportItemFilterContext($filters, $from, $to);
     $uStmt = $pdo->prepare("
-        SELECT COALESCE(u.full_name, 'Unknown') AS label, SUM(si.quantity) AS units
+        SELECT " . publicUserDisplayExpr('u', 'Unknown') . " AS label, SUM(si.quantity) AS units
         FROM sale_items si
         {$itemCtx['joins']}
         LEFT JOIN users u ON u.id = s.user_id
@@ -1440,7 +1440,7 @@ function reportSalesHistory(PDO $pdo, array $dates, array $filters, int $limit =
         SELECT s.id, s.invoice_number, s.created_at, s.customer_name, s.customer_id,
                s.total_amount, s.discount, s.tax, s.paid_amount, s.payment_method,
                s.payment_status, s.sale_type,
-               COALESCE(u.full_name, 'Unknown') AS cashier,
+               " . publicUserDisplayExpr('u', 'Unknown') . " AS cashier,
                COUNT(si.id) AS items,
                COALESCE(SUM(si.quantity), 0) AS units
         FROM sales s

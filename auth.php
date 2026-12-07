@@ -17,6 +17,7 @@ function currentUser(): ?array {
         'role'      => $_SESSION['role'] ?? 'staff',
         'role_id'   => (int) ($_SESSION['role_id'] ?? 0),
         'role_name' => $_SESSION['role_name'] ?? ucfirst($_SESSION['role'] ?? 'staff'),
+        'role_slug' => $_SESSION['role_slug'] ?? '',
     ];
 }
 
@@ -40,6 +41,7 @@ function refreshUserSession(int $userId): void {
     $_SESSION['role']       = $user['role'];
     $_SESSION['role_id']    = (int) ($user['role_id'] ?? 0);
     $_SESSION['role_name']  = $roleInfo['role_name'] ?? ucfirst($user['role']);
+    $_SESSION['role_slug']  = $roleInfo['slug'] ?? '';
     $_SESSION['permissions'] = loadPermissionsForUser($pdo, $userId);
 }
 

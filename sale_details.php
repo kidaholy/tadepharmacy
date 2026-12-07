@@ -104,7 +104,7 @@ if ($flash) {
 }
 
 $s = $pdo->prepare("
-    SELECT s.*, u.full_name AS cashier_name, vu.full_name AS voided_by_name
+    SELECT s.*, " . publicUserDisplayExpr('u') . " AS cashier_name, " . publicUserDisplayExpr('vu') . " AS voided_by_name
     FROM sales s
     LEFT JOIN users u ON u.id = s.user_id
     LEFT JOIN users vu ON vu.id = s.voided_by
@@ -122,7 +122,7 @@ $items = fetchSaleItemsDetailed($pdo, $id);
 $returnReasons = saleReturnReasons();
 
 $payStmt = $pdo->prepare("
-    SELECT ph.*, u.full_name AS received_by_name
+    SELECT ph.*, " . publicUserDisplayExpr('u') . " AS received_by_name
     FROM payment_history ph
     LEFT JOIN users u ON u.id = ph.received_by
     WHERE ph.sale_id = ?

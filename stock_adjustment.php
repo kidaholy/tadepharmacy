@@ -174,7 +174,7 @@ $totalPages = max(1, (int)ceil($totalRows / $perPage));
 if ($page > $totalPages) $page = $totalPages;
 $offset = ($page - 1) * $perPage;
 
-$rows = $pdo->prepare("SELECT sa.*, m.name AS med_name, m.unit, b.batch_number, b.expiry_date, c.name AS cat_name, COALESCE(u.full_name, '—') AS user_name
+$rows = $pdo->prepare("SELECT sa.*, m.name AS med_name, m.unit, b.batch_number, b.expiry_date, c.name AS cat_name, " . publicUserDisplayExpr('u') . " AS user_name
     FROM stock_adjustments sa
     JOIN medicines m ON m.id = sa.medicine_id
     LEFT JOIN batches b ON b.id = sa.batch_id
@@ -204,7 +204,7 @@ $medId = (int)($_GET['med'] ?? 0);
 
 // ── Report exports: Excel-compatible CSV and a print view ───────────────
 if (($_GET['export'] ?? '') === 'csv' && $canView) {
-    $expStmt = $pdo->prepare("SELECT sa.*, m.name AS med_name, m.unit, b.batch_number, c.name AS cat_name, COALESCE(u.full_name,'—') AS user_name
+    $expStmt = $pdo->prepare("SELECT sa.*, m.name AS med_name, m.unit, b.batch_number, c.name AS cat_name, " . publicUserDisplayExpr('u') . " AS user_name
         FROM stock_adjustments sa
         JOIN medicines m ON m.id = sa.medicine_id
         LEFT JOIN batches b ON b.id = sa.batch_id
@@ -238,7 +238,7 @@ if (($_GET['export'] ?? '') === 'csv' && $canView) {
 }
 
 if (($_GET['print'] ?? '') === '1' && $canView) {
-    $prStmt = $pdo->prepare("SELECT sa.*, m.name AS med_name, b.batch_number, COALESCE(u.full_name,'—') AS user_name
+    $prStmt = $pdo->prepare("SELECT sa.*, m.name AS med_name, b.batch_number, " . publicUserDisplayExpr('u') . " AS user_name
         FROM stock_adjustments sa
         JOIN medicines m ON m.id = sa.medicine_id
         LEFT JOIN batches b ON b.id = sa.batch_id

@@ -4,6 +4,7 @@
  * Extends the existing inventory/sales/purchase flows without replacing them.
  */
 require_once __DIR__ . '/db.php';
+require_once __DIR__ . '/permissions_lib.php';
 
 function initInventorySchema(PDO $pdo): void {
     foreach ([
@@ -464,7 +465,7 @@ function fetchStockHistory(PDO $pdo, int $medicineId, ?int $batchId = null): arr
 
     // Explicit ledger rows (adjustments, voids, returns recorded via stock_movements)
     $sql = "
-        SELECT sm.*, u.full_name AS user_name, b.batch_number
+        SELECT sm.*, " . publicUserDisplayExpr('u') . " AS user_name, b.batch_number
         FROM stock_movements sm
         LEFT JOIN users u ON u.id = sm.user_id
         LEFT JOIN batches b ON b.id = sm.batch_id
@@ -498,7 +499,7 @@ function fetchStockHistory(PDO $pdo, int $medicineId, ?int $batchId = null): arr
         $pur = $pdo->prepare("
             SELECT p.purchase_number AS reference, COALESCE(p.purchase_date, date(p.created_at)) AS date,
                    pi.quantity AS qty_in, 0 AS qty_out, 'purchase' AS type,
-                   COALESCE(u.full_name, '—') AS user_name, '' AS reason, pi.batch_number
+                   " . publicUserDisplayExpr('u') . " AS user_name, '' AS reason, pi.batch_number
             FROM purchase_items pi
             JOIN purchases p ON p.id = pi.purchase_id
             LEFT JOIN users u ON u.id = p.created_by
@@ -524,7 +525,7 @@ function fetchStockHistory(PDO $pdo, int $medicineId, ?int $batchId = null): arr
         $sal = $pdo->prepare("
             SELECT s.invoice_number AS reference, COALESCE(s.sale_at, s.created_at) AS date,
                    0 AS qty_in, si.quantity AS qty_out, 'sale' AS type,
-                   COALESCE(u.full_name, '—') AS user_name, '' AS reason,
+                   " . publicUserDisplayExpr('u') . " AS user_name, '' AS reason,
                    COALESCE(si.batch_number, b.batch_number) AS batch_number
             FROM sale_items si
             JOIN sales s ON s.id = si.sale_id
@@ -552,7 +553,7 @@ function fetchStockHistory(PDO $pdo, int $medicineId, ?int $batchId = null): arr
         $ret = $pdo->prepare("
             SELECT COALESCE(s.invoice_number, '—') AS reference, sr.created_at AS date,
                    sr.quantity AS qty_in, 0 AS qty_out, 'sale_return' AS type,
-                   COALESCE(u.full_name, '—') AS user_name, COALESCE(sr.reason, '') AS reason,
+                   " . publicUserDisplayExpr('u') . " AS user_name, COALESCE(sr.reason, '') AS reason,
                    COALESCE(b.batch_number, '') AS batch_number
             FROM sale_returns sr
             LEFT JOIN sales s ON s.id = sr.sale_id
@@ -580,7 +581,7 @@ function fetchStockHistory(PDO $pdo, int $medicineId, ?int $batchId = null): arr
         $pret = $pdo->prepare("
             SELECT pr.return_number AS reference, pr.return_date AS date,
                    0 AS qty_in, pri.quantity AS qty_out, 'purchase_return' AS type,
-                   COALESCE(u.full_name, '—') AS user_name, COALESCE(pr.reason, '') AS reason,
+                   " . publicUserDisplayExpr('u') . " AS user_name, COALESCE(pr.reason, '') AS reason,
                    COALESCE(b.batch_number, '') AS batch_number
             FROM purchase_return_items pri
             JOIN purchase_returns pr ON pr.id = pri.return_id

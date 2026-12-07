@@ -494,7 +494,7 @@ function profitByCashier(PDO $pdo, array $dates, array $filters, string $sort = 
     $ctx = reportItemFilterContext($filters, $dates['from'], $dates['to']);
     $cogs = profitCogsExpr();
     $stmt = $pdo->prepare("
-        SELECT COALESCE(u.full_name, 'Unknown') AS cashier,
+        SELECT " . publicUserDisplayExpr('u', 'Unknown') . " AS cashier,
                s.user_id,
                COUNT(DISTINCT s.id) AS transactions,
                COALESCE(SUM(si.subtotal), 0) AS revenue,

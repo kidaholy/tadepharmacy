@@ -25,7 +25,7 @@ $items->execute([$id]);
 $saleItems = $items->fetchAll();
 
 $payments = $pdo->prepare("
-    SELECT ph.*, u.full_name AS received_by_name
+    SELECT ph.*, " . publicUserDisplayExpr('u') . " AS received_by_name
     FROM payment_history ph
     LEFT JOIN users u ON u.id = ph.received_by
     WHERE ph.sale_id = ?

@@ -1316,7 +1316,7 @@ function fetchPurchase(PDO $pdo, int $id): ?array {
     $stmt = $pdo->prepare("
         SELECT p.*, s.name AS supplier_name, s.phone AS supplier_phone, s.email AS supplier_email,
                s.address AS supplier_address, s.company_name, s.tax_number AS supplier_tax,
-               s.contact_person, u.full_name AS created_by_name
+               s.contact_person, " . publicUserDisplayExpr('u') . " AS created_by_name
         FROM purchases p
         LEFT JOIN suppliers s ON s.id = p.supplier_id
         LEFT JOIN users u ON u.id = p.created_by
@@ -1344,7 +1344,7 @@ function fetchPurchaseItems(PDO $pdo, int $purchaseId): array {
 
 function fetchPurchasePayments(PDO $pdo, int $purchaseId): array {
     $stmt = $pdo->prepare("
-        SELECT pp.*, u.full_name AS created_by_name
+        SELECT pp.*, " . publicUserDisplayExpr('u') . " AS created_by_name
         FROM purchase_payments pp
         LEFT JOIN users u ON u.id = pp.created_by
         WHERE pp.purchase_id=?

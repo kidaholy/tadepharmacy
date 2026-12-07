@@ -175,7 +175,7 @@ foreach ($medicines as $m) {
             $params = [];
             $filter = $_GET['filter'] ?? 'all';
             if ($filter !== 'all') { $where[] = 'sm.movement_type = ?'; $params[] = $filter; }
-            $rows = $pdo->prepare("SELECT sm.*, u.full_name AS user_name, b.batch_number FROM stock_movements sm LEFT JOIN users u ON u.id=sm.user_id LEFT JOIN batches b ON b.id=sm.batch_id WHERE ".implode(' AND ', $where)." ORDER BY sm.created_at DESC LIMIT 100");
+            $rows = $pdo->prepare("SELECT sm.*, " . publicUserDisplayExpr('u') . " AS user_name, b.batch_number FROM stock_movements sm LEFT JOIN users u ON u.id=sm.user_id LEFT JOIN batches b ON b.id=sm.batch_id WHERE ".implode(' AND ', $where)." ORDER BY sm.created_at DESC LIMIT 100");
             $rows->execute($params);
             foreach ($rows->fetchAll() as $mv): ?>
             <tr>

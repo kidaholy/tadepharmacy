@@ -464,7 +464,7 @@ if ($action === 'export' && $canView) {
 
 if ($action === 'print' && $canView) {
     $exchangeId = (int)($_GET['id'] ?? 0);
-    $st = $pdo->prepare("SELECT x.*, e.name AS ext_name, e.contact_person, e.phone, e.address, COALESCE(u.full_name,'—') AS user_name
+    $st = $pdo->prepare("SELECT x.*, e.name AS ext_name, e.contact_person, e.phone, e.address, " . publicUserDisplayExpr('u') . " AS user_name
         FROM stock_exchanges x
         JOIN external_pharmacies e ON e.id = x.external_pharmacy_id
         LEFT JOIN users u ON u.id = x.created_by
@@ -553,7 +553,7 @@ $viewLines = [];
 $viewLoans = [];
 if ($action === 'view' || $action === 'edit') {
     $viewId = (int)($_GET['id'] ?? 0);
-    $st = $pdo->prepare("SELECT x.*, e.name AS ext_name, e.phone, e.address, e.contact_person, COALESCE(u.full_name,'—') AS user_name
+    $st = $pdo->prepare("SELECT x.*, e.name AS ext_name, e.phone, e.address, e.contact_person, " . publicUserDisplayExpr('u') . " AS user_name
         FROM stock_exchanges x
         JOIN external_pharmacies e ON e.id = x.external_pharmacy_id
         LEFT JOIN users u ON u.id = x.created_by
@@ -631,7 +631,7 @@ if ($page > $totalPages) { $page = $totalPages; }
 $offset = ($page - 1) * $perPage;
 
 $rowsStmt = $pdo->prepare("
-    SELECT x.*, e.name AS ext_name, COALESCE(u.full_name,'—') AS user_name,
+    SELECT x.*, e.name AS ext_name, " . publicUserDisplayExpr('u') . " AS user_name,
         (SELECT COUNT(*) FROM stock_exchange_products p WHERE p.exchange_id = x.id AND p.side='given') AS given_lines,
         (SELECT COALESCE(SUM(p.quantity),0) FROM stock_exchange_products p WHERE p.exchange_id = x.id AND p.side='given') AS given_qty,
         (SELECT COALESCE(SUM(p.product_value),0) FROM stock_exchange_products p WHERE p.exchange_id = x.id AND p.side='given') AS given_value,

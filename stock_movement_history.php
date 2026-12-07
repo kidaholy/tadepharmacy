@@ -118,7 +118,7 @@ $kpi = $kpiStmt->fetch() ?: ['total' => 0, 'qty_in' => 0, 'qty_out' => 0, 'value
 
 $rowsStmt = $pdo->prepare("
     SELECT sm.*, m.name AS med_name, m.unit, b.batch_number, b.expiry_date, b.purchase_price,
-           c.name AS cat_name, COALESCE(u.full_name,'—') AS user_name,
+           c.name AS cat_name, " . publicUserDisplayExpr('u') . " AS user_name,
            COALESCE(sm.unit_cost, b.purchase_price, 0) AS effective_cost,
            ($sourceExpr) AS source_label,
            ($destExpr) AS destination_label
@@ -133,7 +133,7 @@ $movements = $rowsStmt->fetchAll();
 if (($_GET['export'] ?? '') === 'csv') {
     $expStmt = $pdo->prepare("
         SELECT sm.*, m.name AS med_name, b.batch_number, b.expiry_date, c.name AS cat_name,
-               COALESCE(u.full_name,'—') AS user_name,
+               " . publicUserDisplayExpr('u') . " AS user_name,
                COALESCE(sm.unit_cost, b.purchase_price, 0) AS effective_cost,
                ($sourceExpr) AS source_label,
                ($destExpr) AS destination_label
@@ -167,7 +167,7 @@ if (($_GET['export'] ?? '') === 'csv') {
 if (($_GET['print'] ?? '') === '1') {
     $prStmt = $pdo->prepare("
         SELECT sm.*, m.name AS med_name, b.batch_number, b.expiry_date, c.name AS cat_name,
-               COALESCE(u.full_name,'—') AS user_name,
+               " . publicUserDisplayExpr('u') . " AS user_name,
                COALESCE(sm.unit_cost, b.purchase_price, 0) AS effective_cost,
                ($sourceExpr) AS source_label, ($destExpr) AS destination_label
         $baseFrom

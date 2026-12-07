@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/db.php';
+require_once __DIR__ . '/permissions_lib.php';
 
 function posPaymentMethods(): array {
     return [

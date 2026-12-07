@@ -211,6 +211,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $roles = getAllRoles($pdo);
 $users = getAllUsers($pdo);
 $editRole = $editRoleId ? getRoleById($pdo, $editRoleId) : null;
+if ($editRole && roleIsSuperAdmin($editRole) && !viewerIsSuperAdmin()) {
+    // The super admin role is invisible, even when its id is requested directly.
+    $editRole = null;
+    $editRoleId = 0;
+}
 $editRolePerms = $editRole ? getRolePermissions($pdo, $editRoleId) : [];
 $editUser = $editUserId ? null : null;
 if ($editUserId) {
@@ -756,6 +761,10 @@ if ($auditQ !== '') {
     $auditWhere[] = "(a.action LIKE ? OR a.entity_type LIKE ? OR a.details LIKE ? OR u.full_name LIKE ? OR u.username LIKE ?)";
     $like = '%' . $auditQ . '%';
     $auditParams = [$like, $like, $like, $like, $like];
+}
+if (!viewerIsSuperAdmin()) {
+    // Keep the super admin's own audit entries out of every other viewer's trail.
+    $auditWhere[] = "NOT EXISTS (SELECT 1 FROM roles _hidden_role WHERE _hidden_role.id = u.role_id AND _hidden_role.slug = '" . superAdminSlug() . "')";
 }
 $auditWhereSql = $auditWhere ? ('WHERE ' . implode(' AND ', $auditWhere)) : '';
 $cntStmt = $pdo->prepare("SELECT COUNT(*) FROM audit_log a LEFT JOIN users u ON u.id = a.user_id $auditWhereSql");

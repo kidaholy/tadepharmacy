@@ -111,7 +111,7 @@ function getCustomerCreditSales(PDO $pdo, int $customerId): array {
 
 function getCustomerPayments(PDO $pdo, int $customerId, int $limit = 50): array {
     $stmt = $pdo->prepare("
-        SELECT ph.*, s.invoice_number, u.full_name AS received_by_name
+        SELECT ph.*, s.invoice_number, " . publicUserDisplayExpr('u') . " AS received_by_name
         FROM payment_history ph
         JOIN sales s ON s.id = ph.sale_id
         LEFT JOIN users u ON u.id = ph.received_by

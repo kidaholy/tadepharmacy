@@ -450,7 +450,7 @@ if ($action === 'export' && $canView) {
 
 $locations = $pdo->query("SELECT id, name, code, address, status FROM locations ORDER BY name")->fetchAll();
 $allMeds = $pdo->query("SELECT id, name, unit FROM medicines ORDER BY name")->fetchAll();
-$staffUsers = $pdo->query("SELECT id, full_name FROM users ORDER BY full_name")->fetchAll();
+$staffUsers = $pdo->query("SELECT id, full_name FROM users WHERE " . visibleUsersWhere('users') . " ORDER BY full_name")->fetchAll();
 
 $viewTransfer = null;
 $viewItems = [];
@@ -458,7 +458,7 @@ if ($action === 'view' || $action === 'edit') {
     $viewId = (int)($_GET['id'] ?? 0);
     $st = $pdo->prepare("
         SELECT t.*, f.name AS from_name, d.name AS to_name,
-               COALESCE(s.full_name,'—') AS sender_name, COALESCE(r.full_name,'—') AS receiver_name
+               " . publicUserDisplayExpr('s') . " AS sender_name, " . publicUserDisplayExpr('r') . " AS receiver_name
         FROM stock_transfers t
         JOIN locations f ON f.id = t.from_location_id
         JOIN locations d ON d.id = t.to_location_id
@@ -522,7 +522,7 @@ $offset = ($page - 1) * $perPage;
 
 $rowsStmt = $pdo->prepare("
     SELECT t.*, f.name AS from_name, d.name AS to_name,
-           COALESCE(s.full_name,'—') AS sender_name, COALESCE(r.full_name,'—') AS receiver_name,
+           " . publicUserDisplayExpr('s') . " AS sender_name, " . publicUserDisplayExpr('r') . " AS receiver_name,
            (SELECT COUNT(*) FROM stock_transfer_items i WHERE i.transfer_id = t.id) AS item_count,
            (SELECT COALESCE(SUM(i.quantity),0) FROM stock_transfer_items i WHERE i.transfer_id = t.id) AS total_qty
     FROM stock_transfers t
