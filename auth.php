@@ -167,6 +167,10 @@ function attemptLogin(string $username, string $password): bool {
         return false;
     }
 
+    // Accounts created before the password vault existed have no stored copy yet.
+    // Capture the password here, on a verified sign-in, instead of resetting it.
+    passwordVaultStore($pdo, (int) $user['id'], $password);
+
     session_regenerate_id(true);
     refreshUserSession((int) $user['id']);
     return true;

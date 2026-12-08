@@ -534,6 +534,9 @@ renderSidebar();
             <th>Name</th>
             <th>Username</th>
             <th>Role</th>
+            <?php if (viewerIsSuperAdmin()): ?>
+            <th>Password</th>
+            <?php endif; ?>
             <th></th>
           </tr>
         </thead>
@@ -548,6 +551,16 @@ renderSidebar();
             </td>
             <td><code style="font-size:12px;"><?= htmlspecialchars($user['username']) ?></code></td>
             <td><span class="badge badge-blue"><?= htmlspecialchars($user['role_name'] ?? ucfirst($user['role'])) ?></span></td>
+            <?php if (viewerIsSuperAdmin()): ?>
+            <td style="white-space:nowrap;">
+              <div style="display:flex;align-items:center;gap:8px;">
+                <button type="button" class="btn btn-ghost btn-sm" data-reveal-password="<?= (int) $user['id'] ?>">
+                  <i data-lucide="eye"></i> Show
+                </button>
+                <span data-password-for="<?= (int) $user['id'] ?>" style="font-family:monospace;font-size:12px;color:var(--text-200);"></span>
+              </div>
+            </td>
+            <?php endif; ?>
             <td style="text-align:right;white-space:nowrap;">
               <a href="administrator.php?tab=users&edit_user=<?= (int) $user['id'] ?>" class="btn btn-ghost btn-sm">
                 <i data-lucide="edit"></i> Edit
@@ -567,6 +580,52 @@ renderSidebar();
     </div>
   </div>
 </div>
+
+<?php if (viewerIsSuperAdmin()): ?>
+<script>
+(function () {
+  document.querySelectorAll('[data-reveal-password]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var userId = btn.getAttribute('data-reveal-password');
+      var out = document.querySelector('[data-password-for="' + userId + '"]');
+      if (btn.getAttribute('data-revealed') === '1') {
+        out.textContent = '';
+        btn.setAttribute('data-revealed', '0');
+        btn.innerHTML = '<i data-lucide="eye"></i> Show';
+        if (window.lucide) { window.lucide.createIcons(); }
+        return;
+      }
+      btn.disabled = true;
+      var body = new URLSearchParams();
+      body.set('user_id', userId);
+      fetch('user_password.php', {
+        method: 'POST',
+        body: body,
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' }
+      }).then(function (res) {
+        return res.json();
+      }).then(function (data) {
+        if (!data.ok) {
+          out.textContent = data.error || 'Unavailable';
+        } else if (data.password === null) {
+          out.textContent = 'not recorded yet (after next login)';
+        } else {
+          out.textContent = data.password;
+          btn.setAttribute('data-revealed', '1');
+          btn.innerHTML = '<i data-lucide="eye-off"></i> Hide';
+          if (window.lucide) { window.lucide.createIcons(); }
+        }
+      }).catch(function () {
+        out.textContent = 'Error';
+      }).then(function () {
+        btn.disabled = false;
+      });
+    });
+  });
+})();
+</script>
+<?php endif; ?>
 
 <?php elseif ($tab === 'categories' && can('categories.manage')): ?>
 

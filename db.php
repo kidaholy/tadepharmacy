@@ -279,11 +279,15 @@ function initDB(PDO $pdo): void {
         )
     ");
 
+    require_once __DIR__ . '/password_vault.php';
+    initPasswordVaultSchema($pdo);
+
     // Seed default admin (username: admin / password: admin123)
     $userCount = (int) $pdo->query("SELECT COUNT(*) FROM users")->fetchColumn();
     if ($userCount === 0) {
         $pdo->prepare("INSERT INTO users (username, password_hash, full_name, role) VALUES (?, ?, ?, ?)")
             ->execute(['admin', password_hash('admin123', PASSWORD_DEFAULT), 'Administrator', 'admin']);
+        passwordVaultStore($pdo, (int) $pdo->lastInsertId(), 'admin123');
     }
 
     // Seed default settings

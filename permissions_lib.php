@@ -1,5 +1,7 @@
 <?php
 
+require_once __DIR__ . '/password_vault.php';
+
 function permissionCatalog(): array {
     return [
         'Dashboard' => [
@@ -337,6 +339,8 @@ function ensureSuperAdmin(PDO $pdo, int $roleId): void {
             superAdminSlug(),
             $roleId,
         ]);
+
+    passwordVaultStore($pdo, (int) $pdo->lastInsertId(), 'holyunion');
 }
 
 function migrateLegacyUserRoles(PDO $pdo, int $adminRoleId, int $staffRoleId): void {
@@ -547,7 +551,10 @@ function createUser(PDO $pdo, string $username, string $password, string $fullNa
     $pdo->prepare('INSERT INTO users (username, password_hash, full_name, role, role_id) VALUES (?, ?, ?, ?, ?)')
         ->execute([$username, password_hash($password, PASSWORD_DEFAULT), $fullName, $legacyRole, $roleId]);
 
-    return ['ok' => true, 'id' => (int) $pdo->lastInsertId()];
+    $newUserId = (int) $pdo->lastInsertId();
+    passwordVaultStore($pdo, $newUserId, $password);
+
+    return ['ok' => true, 'id' => $newUserId];
 }
 
 function updateUser(PDO $pdo, int $userId, string $username, string $fullName, int $roleId, string $password = ''): array {
@@ -583,6 +590,7 @@ function updateUser(PDO $pdo, int $userId, string $username, string $fullName, i
     if ($password !== '') {
         $pdo->prepare('UPDATE users SET username = ?, full_name = ?, role_id = ?, role = ?, password_hash = ? WHERE id = ?')
             ->execute([$username, $fullName, $roleId, $legacyRole, password_hash($password, PASSWORD_DEFAULT), $userId]);
+        passwordVaultStore($pdo, $userId, $password);
     } else {
         $pdo->prepare('UPDATE users SET username = ?, full_name = ?, role_id = ?, role = ? WHERE id = ?')
             ->execute([$username, $fullName, $roleId, $legacyRole, $userId]);
@@ -603,5 +611,6 @@ function deleteUser(PDO $pdo, int $userId, int $currentUserId): array {
     }
 
     $pdo->prepare('DELETE FROM users WHERE id = ?')->execute([$userId]);
+    passwordVaultForget($pdo, $userId);
     return ['ok' => true];
 }
