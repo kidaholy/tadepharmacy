@@ -104,6 +104,7 @@ function purchaseDisplayStatus(array $p, bool $needsReview = false): array {
         if ($needsReview) return ['pending_review', 'Pending Approval · Selling Price Pending', 'badge-orange'];
         return ['pending', 'Pending Approval', 'badge-orange'];
     }
+    if ($wf === 'partially_received') return ['partial_received', 'Partially Received', 'badge-orange'];
 
     $due = purchaseOutstanding($p);
     $pay = $p['payment_status'] ?? 'unpaid';
@@ -617,10 +618,18 @@ function receivePurchase(PDO $pdo, int $purchaseId, int $userId, array $post = [
 
     $pdo->beginTransaction();
     try {
-        $updItem = $pdo->prepare("UPDATE purchase_items SET batch_id=? WHERE id=?");
+        $updItem = $pdo->prepare("UPDATE purchase_items SET batch_id = COALESCE(batch_id, ?), quantity_received = ? WHERE id=?");
         foreach ($items as $it) {
-            $batchId = receivePurchaseLine($pdo, $purchaseId, $p['supplier_id'] !== null ? (int)$p['supplier_id'] : null, $it);
-            $updItem->execute([$batchId, $it['id']]);
+            $ordered = (int)$it['quantity'];
+            $already = (int)($it['quantity_received'] ?? 0);
+            $remaining = max(0, $ordered - $already);
+            if ($remaining <= 0) {
+                continue; // already taken into stock by a partial receive
+            }
+            $line = $it;
+            $line['quantity'] = $remaining;
+            $batchId = receivePurchaseLine($pdo, $purchaseId, $p['supplier_id'] !== null ? (int)$p['supplier_id'] : null, $line);
+            $updItem->execute([$batchId, $ordered, $it['id']]);
         }
         $pdo->prepare("UPDATE purchases SET status='received', received_at=datetime('now'), approved_by=?, approved_at=datetime('now'), updated_at=datetime('now') WHERE id=?")
             ->execute([$userId ?: null, $purchaseId]);
@@ -630,6 +639,109 @@ function receivePurchase(PDO $pdo, int $purchaseId, int $userId, array $post = [
         $pdo->rollBack();
         throw $e;
     }
+}
+
+/**
+ * Receive part of an order (partial delivery). Only the quantities passed in are
+ * added to stock; the order stays open until every line is received.
+ *
+ * @param array<int|string,int|string> $qtyByItemId received quantity per purchase_items.id
+ * @return array{message:string,status:string,received:int}
+ */
+function receivePurchasePartial(PDO $pdo, int $purchaseId, int $userId, array $qtyByItemId, string $note = ''): array {
+    $p = fetchPurchase($pdo, $purchaseId);
+    if (!$p) {
+        throw new RuntimeException('Purchase not found.');
+    }
+    $status = (string)($p['status'] ?? 'received');
+    if (!in_array($status, ['draft', 'pending_approval', 'partially_received'], true)) {
+        throw new RuntimeException('This purchase is already received or cancelled.');
+    }
+    if ($status === 'pending_approval' && function_exists('can') && !can('purchases.approve')) {
+        throw new RuntimeException('You do not have permission to receive a purchase that is waiting for approval.');
+    }
+
+    $items = fetchPurchaseItems($pdo, $purchaseId);
+    if (!$items) {
+        throw new RuntimeException('This purchase has no products to receive.');
+    }
+
+    $planned = [];
+    $totalNow = 0;
+    foreach ($items as $it) {
+        $itemId = (int)$it['id'];
+        $ordered = (int)$it['quantity'];
+        $done = (int)($it['quantity_received'] ?? 0);
+        $remaining = max(0, $ordered - $done);
+        $now = isset($qtyByItemId[$itemId]) ? (int)$qtyByItemId[$itemId] : (isset($qtyByItemId[(string)$itemId]) ? (int)$qtyByItemId[(string)$itemId] : 0);
+        if ($now < 0) {
+            throw new RuntimeException('Received quantity cannot be negative.');
+        }
+        if ($now > $remaining) {
+            $label = $it['med_name'] ?? ('Line #' . $itemId);
+            throw new RuntimeException("You cannot receive more than the remaining quantity for \"{$label}\" ({$remaining}).");
+        }
+        if ($now === 0) {
+            continue;
+        }
+
+        $label = $it['med_name'] ?? ('Line #' . $itemId);
+        $type = $it['product_type'] ?? 'medicine';
+        if (!((float)$it['selling_price'] > 0.009)) {
+            throw new RuntimeException("Selling price is required for \"{$label}\" before receiving.");
+        }
+        if (trim((string)$it['batch_number']) === '') {
+            throw new RuntimeException("Batch/reference number is required for \"{$label}\" before receiving.");
+        }
+        if (productRequiresExpiry($type) && (trim((string)$it['expiry_date']) === '' || isNoExpiryDate($it['expiry_date']))) {
+            throw new RuntimeException("Expiry date is required for medicine \"{$label}\" before receiving.");
+        }
+
+        $planned[] = ['item' => $it, 'qty' => $now, 'done' => $done];
+        $totalNow += $now;
+    }
+    if (!$planned) {
+        throw new RuntimeException('Enter the quantity that arrived for at least one product.');
+    }
+
+    $complete = false;
+    $pdo->beginTransaction();
+    try {
+        $upd = $pdo->prepare('UPDATE purchase_items SET batch_id = COALESCE(batch_id, ?), quantity_received = ? WHERE id = ?');
+        foreach ($planned as $plan) {
+            $line = $plan['item'];
+            $line['quantity'] = $plan['qty'];
+            $batchId = receivePurchaseLine($pdo, $purchaseId, $p['supplier_id'] !== null ? (int)$p['supplier_id'] : null, $line);
+            $upd->execute([$batchId, $plan['done'] + $plan['qty'], (int)$plan['item']['id']]);
+        }
+
+        $sum = $pdo->prepare('SELECT COALESCE(SUM(quantity),0) AS ordered, COALESCE(SUM(COALESCE(quantity_received,0)),0) AS received FROM purchase_items WHERE purchase_id = ?');
+        $sum->execute([$purchaseId]);
+        $totals = $sum->fetch() ?: ['ordered' => 0, 'received' => 0];
+        $complete = (int)$totals['received'] >= (int)$totals['ordered'];
+
+        if ($complete) {
+            $pdo->prepare("UPDATE purchases SET status='received', received_at=datetime('now'), approved_by=?, approved_at=datetime('now'), updated_at=datetime('now') WHERE id=?")
+                ->execute([$userId ?: null, $purchaseId]);
+        } else {
+            $pdo->prepare("UPDATE purchases SET status='partially_received', updated_at=datetime('now'), notes = COALESCE(NULLIF(?, ''), notes) WHERE id=?")
+                ->execute([$note, $purchaseId]);
+        }
+        auditLog($pdo, $complete ? 'receive' : 'receive_partial', 'purchase', $purchaseId,
+            $p['purchase_number'] . ' received ' . $totalNow . ' unit(s)' . ($note !== '' ? ' — ' . $note : ''));
+        $pdo->commit();
+    } catch (Throwable $e) {
+        $pdo->rollBack();
+        throw $e;
+    }
+
+    return [
+        'message' => $complete
+            ? 'Purchase fully received — ' . $totalNow . ' unit(s) added to stock.'
+            : 'Received ' . $totalNow . ' unit(s). The rest of the order stays open.',
+        'status' => $complete ? 'received' : 'partially_received',
+        'received' => $totalNow,
+    ];
 }
 
 /**

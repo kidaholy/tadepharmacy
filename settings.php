@@ -6,6 +6,7 @@ $msg = '';
 $error = '';
 $telegramChats = [];
 require_once __DIR__ . '/notifications_lib.php';
+require_once __DIR__ . '/backup_lib.php';
 
 $fields = [
     'pharmacy_name'    => ['label' => 'Pharmacy Name',    'type' => 'text'],
@@ -40,7 +41,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         header('Location: settings.php');
         exit;
     }
-    if (($_POST['act'] ?? '') === 'test_notify') {
+    if (($_POST['act'] ?? '') === 'backup_create') {
+        if (!can('system.backup')) {
+            $error = 'You do not have permission to create backups.';
+        } else {
+            $created = backupCreate();
+            if (!empty($created['ok'])) {
+                $msg = 'Backup created: ' . $created['file'] . ' (' . backupHumanSize((int) $created['size']) . ')';
+            } else {
+                $error = (string) ($created['error'] ?? 'Backup failed.');
+            }
+        }
+    } elseif (($_POST['act'] ?? '') === 'test_notify') {
         $results = sendNotification("<b>TADE Pharmacy test</b>\nIf you received this, notification settings are working.");
         if (!$results) {
             $error = 'Enable Telegram first, save settings, then send a test.';
@@ -263,6 +275,47 @@ renderSidebar();
       Daily reports (sales, credit, inventory, top products) go out at the two times above whenever the system is open.
     </p>
   </div>
+
+  <?php if (can('system.backup')): ?>
+  <?php $backupFiles = backupList(); ?>
+  <!-- Backups -->
+  <div class="card">
+    <div class="card-header"><span class="card-title">Backups</span></div>
+    <form method="POST" style="padding:0 16px 12px;">
+      <input type="hidden" name="act" value="backup_create">
+      <button class="btn btn-primary" style="width:100%;"><i data-lucide="archive"></i> Create backup now</button>
+    </form>
+    <p style="font-size:12px;color:var(--text-300);padding:0 16px 12px;margin:0;">
+      Snapshots are written to <code>data/backups</code> together with a copy of the password-vault key.
+      Download one regularly so a copy lives off this computer.
+    </p>
+    <div style="display:flex;flex-direction:column;gap:8px;padding:0 16px 16px;">
+      <?php if (!$backupFiles): ?>
+      <span style="font-size:13px;color:var(--text-300);">No backups yet.</span>
+      <?php endif; ?>
+      <?php foreach ($backupFiles as $b): ?>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px;border:1px solid var(--border);border-radius:8px;flex-wrap:wrap;">
+        <div>
+          <div style="font-size:13px;font-weight:600;"><?= htmlspecialchars($b['name']) ?></div>
+          <div style="font-size:11px;color:var(--text-300);"><?= htmlspecialchars(date('d M Y, H:i', $b['time'])) ?> · <?= backupHumanSize($b['size']) ?><?= $b['has_key'] ? ' · vault key included' : '' ?></div>
+        </div>
+        <div style="display:flex;gap:6px;align-items:center;">
+          <a href="backup_download.php?file=<?= urlencode($b['name']) ?>" class="btn btn-ghost btn-sm">Download</a>
+          <?php if (viewerIsSuperAdmin()): ?>
+          <form method="POST" action="backup_restore.php" onsubmit="return confirm('Restore <?= htmlspecialchars($b['name'], ENT_QUOTES) ?>? The current database is copied aside first and everyone is signed out.')">
+            <input type="hidden" name="backup" value="<?= htmlspecialchars($b['name']) ?>">
+            <button class="btn btn-danger btn-sm">Restore</button>
+          </form>
+          <?php endif; ?>
+        </div>
+      </div>
+      <?php endforeach; ?>
+    </div>
+    <?php if (viewerIsSuperAdmin()): ?>
+    <p style="font-size:11px;color:var(--text-300);padding:0 16px 16px;margin:0;">Restoring replaces all data with the snapshot and signs everyone out. Only the super admin can restore.</p>
+    <?php endif; ?>
+  </div>
+  <?php endif; ?>
 
   <!-- DB Stats & Info -->
     <div class="card">

@@ -25,6 +25,7 @@ function permissionCatalog(): array {
         ],
         'Point of Sale' => [
             'pos.access' => 'Access POS / New Sale',
+            'pos.shift'  => 'Open & Close Cashier Shift',
         ],
         'Purchases' => [
             'purchases.view'    => 'View Purchases',
@@ -67,6 +68,7 @@ function permissionCatalog(): array {
         ],
         'System' => [
             'sales.clear_all'  => 'Clear All Sales Data',
+            'system.backup'    => 'Create & Download Backups',
         ],
     ];
 }
@@ -194,6 +196,18 @@ function seedPermissionsAndRoles(PDO $pdo): void {
     }
     if ($superAdminRoleId) {
         seedRolePermissionsIfEmpty($pdo, $superAdminRoleId, array_fill_keys(allPermissionKeys(), 'allow'));
+    }
+
+    // Permissions added after a role was first seeded still reach the built-in
+    // owner roles (an explicit deny row is respected).
+    foreach ([$adminRoleId, $superAdminRoleId] as $builtInRoleId) {
+        if (!$builtInRoleId) {
+            continue;
+        }
+        foreach (['pos.shift', 'system.backup'] as $newPerm) {
+            $pdo->prepare("INSERT OR IGNORE INTO role_permissions (role_id, perm_key, effect) VALUES (?, ?, 'allow')")
+                ->execute([$builtInRoleId, $newPerm]);
+        }
     }
 
     if ($managerRoleId) {

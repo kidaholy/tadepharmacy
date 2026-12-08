@@ -1,10 +1,14 @@
 <?php
 require_once __DIR__ . '/db.php';
+require_once __DIR__ . '/security_lib.php';
 require_once __DIR__ . '/permissions_lib.php';
 
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
+
+// Every POST must carry a valid CSRF token (form field or X-CSRF-Token header).
+enforceCsrf();
 
 function currentUser(): ?array {
     if (empty($_SESSION['user_id'])) {
@@ -53,8 +57,10 @@ function pagePermissionMap(): array {
         'sale_details'  => 'sales.view',
         'customers'     => 'customers.view',
         'pos'           => 'pos.access',
+        'shift'         => 'pos.shift',
         'purchases'         => 'purchases.view',
         'purchase_invoice'  => 'purchases.view',
+        'purchase_receive'  => 'purchases.manage',
         'suppliers'         => ['suppliers.view', 'purchases.view'],
         'inventory'     => 'inventory.view',
         'bin_card'      => 'inventory.view',

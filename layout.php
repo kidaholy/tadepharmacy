@@ -43,6 +43,7 @@ $navDefs = [
         'page' => 'sales', 'icon' => 'shopping-cart', 'label' => 'Sales', 'perm' => 'sales.view',
         'children' => [
             ['page' => 'pos', 'icon' => 'plus', 'label' => 'New Sale', 'perm' => 'pos.access'],
+            ['page' => 'shift', 'icon' => 'clock', 'label' => 'Cashier Shift', 'perm' => 'pos.shift'],
         ],
     ],
     [
@@ -105,6 +106,22 @@ function renderHead(string $title = '', string $bodyClass = ''): void {
     echo "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n";
     echo "<meta charset=\"UTF-8\">\n";
     echo "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n";
+    $csrf = htmlspecialchars(csrfToken(), ENT_QUOTES);
+    echo '<meta name="csrf-token" content="' . $csrf . "\">\n";
+    echo '<script>(function(){var t=' . json_encode($csrf) . ';window.__csrfToken=t;'
+        . 'function add(f){if(!f||!f.tagName||f.tagName.toLowerCase()!==\"form\"){return;}'
+        . 'var m=(f.getAttribute(\"method\")||\"get\").toLowerCase();if(m!==\"post\"){return;}'
+        . 'if(f.querySelector(\'input[name=_csrf]\')){return;}'
+        . 'var i=document.createElement(\"input\");i.type=\"hidden\";i.name=\"_csrf\";i.value=t;f.appendChild(i);}'
+        . 'document.addEventListener(\"submit\",function(e){add(e.target);},true);'
+        . 'document.addEventListener(\"DOMContentLoaded\",function(){Array.prototype.forEach.call(document.querySelectorAll(\"form\"),add);});'
+        . 'var of=window.fetch;if(of){window.fetch=function(input,init){init=init||{};'
+        . 'var meth=String(init.method||\"GET\").toUpperCase();if(meth===\"POST\"||meth===\"PUT\"||meth===\"DELETE\"){'
+        . 'var h=new Headers(init.headers||{});if(!h.has(\"X-CSRF-Token\")){h.set(\"X-CSRF-Token\",t);}init.headers=h;}return of.call(this,input,init);};}'
+        . 'var oo=XMLHttpRequest.prototype.open,os=XMLHttpRequest.prototype.send;'
+        . 'XMLHttpRequest.prototype.open=function(m){this.__csrfMeth=String(m||\"GET\").toUpperCase();return oo.apply(this,arguments);};'
+        . 'XMLHttpRequest.prototype.send=function(){try{if(this.__csrfMeth===\"POST\"||this.__csrfMeth===\"PUT\"||this.__csrfMeth===\"DELETE\"){this.setRequestHeader(\"X-CSRF-Token\",t);}}catch(err){}return os.apply(this,arguments);};'
+        . '})();</script>' . "\n";
     echo "<title>$full</title>\n";
     echo "<link rel=\"preconnect\" href=\"https://fonts.googleapis.com\">\n";
     echo "<link href=\"https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap\" rel=\"stylesheet\">\n";

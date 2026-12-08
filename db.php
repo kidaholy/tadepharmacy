@@ -51,6 +51,43 @@ function getDB(): PDO {
     return $pdo;
 }
 
+function initSecuritySchema(PDO $pdo): void {
+    $pdo->exec("
+        CREATE TABLE IF NOT EXISTS login_attempts (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            username TEXT NOT NULL DEFAULT '',
+            ip TEXT NOT NULL DEFAULT '',
+            attempted_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE INDEX IF NOT EXISTS idx_login_attempts_ip ON login_attempts (ip, attempted_at);
+        CREATE INDEX IF NOT EXISTS idx_login_attempts_user ON login_attempts (username, ip, attempted_at);
+    ");
+}
+
+function initShiftSchema(PDO $pdo): void {
+    $pdo->exec("
+        CREATE TABLE IF NOT EXISTS cashier_shifts (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            opened_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            closed_at DATETIME,
+            opening_float REAL NOT NULL DEFAULT 0,
+            cash_in REAL NOT NULL DEFAULT 0,
+            cash_out REAL NOT NULL DEFAULT 0,
+            expected_cash REAL,
+            counted_cash REAL,
+            variance REAL,
+            cash_sales REAL NOT NULL DEFAULT 0,
+            credit_collected REAL NOT NULL DEFAULT 0,
+            refunds REAL NOT NULL DEFAULT 0,
+            expenses REAL NOT NULL DEFAULT 0,
+            notes TEXT,
+            status TEXT NOT NULL DEFAULT 'open'
+        );
+        CREATE INDEX IF NOT EXISTS idx_cashier_shifts_user ON cashier_shifts (user_id, status);
+    ");
+}
+
 function initDB(PDO $pdo): void {
     $pdo->exec("
         CREATE TABLE IF NOT EXISTS categories (
@@ -231,6 +268,8 @@ function initDB(PDO $pdo): void {
         'ALTER TABLE operating_expenses ADD COLUMN status TEXT DEFAULT \'paid\'',
         'ALTER TABLE operating_expenses ADD COLUMN notes TEXT',
         'ALTER TABLE operating_expenses ADD COLUMN series_id TEXT',
+        'ALTER TABLE purchase_items ADD COLUMN quantity_received INTEGER DEFAULT 0',
+        'ALTER TABLE purchases ADD COLUMN expected_date DATE',
     ] as $migration) {
         try { $pdo->exec($migration); } catch (PDOException $e) { /* already applied */ }
     }
@@ -281,6 +320,8 @@ function initDB(PDO $pdo): void {
 
     require_once __DIR__ . '/password_vault.php';
     initPasswordVaultSchema($pdo);
+    initSecuritySchema($pdo);
+    initShiftSchema($pdo);
 
     // Seed default admin (username: admin / password: admin123)
     $userCount = (int) $pdo->query("SELECT COUNT(*) FROM users")->fetchColumn();

@@ -8,6 +8,7 @@ if (isLoggedIn()) {
 }
 
 $error = '';
+$notice = isset($_GET['restored']) ? 'The database was restored from a backup. Please sign in again.' : '';
 $redirect = $_GET['redirect'] ?? $_POST['redirect'] ?? '';
 if ($redirect !== '' && (!preg_match('/^[a-z0-9_\-\/\.?=&%]+$/i', $redirect) || str_contains($redirect, '//'))) {
     $redirect = '';
@@ -16,10 +17,14 @@ if ($redirect !== '' && (!preg_match('/^[a-z0-9_\-\/\.?=&%]+$/i', $redirect) || 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $username = trim($_POST['username'] ?? '');
     $password = $_POST['password'] ?? '';
+    $throttle = loginThrottleState(getDB(), $username, loginClientIp());
 
-    if ($username === '' || $password === '') {
+    if ($throttle['blocked']) {
+        $error = loginThrottleMessage((int) $throttle['retry_after']);
+    } elseif ($username === '' || $password === '') {
         $error = 'Please enter both username and password.';
     } elseif (attemptLogin($username, $password)) {
+        loginThrottleClear(getDB(), $username, loginClientIp());
         $target = $redirect !== '' ? $redirect : homePage();
         $targetPage = basename(parse_url($target, PHP_URL_PATH) ?: $target, '.php');
         $needed = pagePermissionMap()[$targetPage] ?? null;
@@ -32,7 +37,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         header('Location: ' . $target);
         exit;
     } else {
+        loginThrottleFail(getDB(), $username, loginClientIp());
+        $after = loginThrottleState(getDB(), $username, loginClientIp());
         $error = 'Invalid username or password.';
+        if ($after['blocked']) {
+            $error = loginThrottleMessage((int) $after['retry_after']);
+        } elseif ($after['failures'] >= 3) {
+            $error .= ' ' . (loginThrottleMaxPerUser() - (int) $after['failures']) . ' attempt(s) left before this account is temporarily locked.';
+        }
     }
 }
 
@@ -66,6 +78,13 @@ $pharmacyName = getSetting('pharmacy_name', 'TADE PHARMACY');
         </div>
       </div>
 
+      <?php if ($notice): ?>
+      <div class="alert alert-success" style="margin-bottom:18px;">
+        <i data-lucide="check-circle"></i>
+        <?= htmlspecialchars($notice) ?>
+      </div>
+      <?php endif; ?>
+
       <?php if ($error): ?>
       <div class="alert alert-danger" style="margin-bottom:18px;">
         <i data-lucide="alert-circle"></i>
@@ -75,6 +94,7 @@ $pharmacyName = getSetting('pharmacy_name', 'TADE PHARMACY');
 
       <form method="POST" class="login-form" autocomplete="on">
         <input type="hidden" name="redirect" value="<?= htmlspecialchars($redirect) ?>">
+        <?= csrfField() ?>
         <div class="form-group">
           <label for="username">Username</label>
           <div class="input-icon">

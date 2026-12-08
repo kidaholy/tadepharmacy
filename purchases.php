@@ -1309,6 +1309,9 @@ recalc();
     <form method="POST"><input type="hidden" name="act" value="receive"><input type="hidden" name="id" value="<?= $purchase['id'] ?>">
       <button class="btn btn-success">Receive into Inventory</button></form>
     <?php endif; ?>
+    <?php if (in_array((string) ($purchase['status'] ?? ''), ['draft', 'pending_approval', 'partially_received'], true)): ?>
+    <a class="btn btn-primary" href="purchase_receive.php?id=<?= (int) $purchase['id'] ?>"><i data-lucide="package-check"></i> Receive Quantities (partial)</a>
+    <?php endif; ?>
     <?php if ($purchase['status'] === 'received' && $due > 0.009): ?>
     <button type="button" class="btn btn-primary" onclick="openModal('payModal')">Make Payment</button>
     <?php endif; ?>
