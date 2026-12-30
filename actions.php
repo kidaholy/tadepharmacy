@@ -32,16 +32,32 @@ if ($act === 'clear_inventory') {
     require_once __DIR__ . '/inventory_lib.php';
     require_once __DIR__ . '/purchases_lib.php';
 
-    // Set quantities to zero only. Product names, batch lists, categories,
-    // suppliers, locations, history and settings stay.
+    // Remove batches and stock history only. Product names, categories,
+    // suppliers, locations and settings stay.
+    $tables = [
+        'stock_movements',
+        'external_stock_loans',
+        'stock_exchange_products',
+        'stock_exchanges',
+        'stock_transfer_items',
+        'stock_transfers',
+        'stock_adjustments',
+        'batches',
+    ];
+
     $pdo->beginTransaction();
     try {
         $batchCount = (int) $pdo->query('SELECT COUNT(*) FROM batches')->fetchColumn();
         $oldUnits = (int) $pdo->query('SELECT COALESCE(SUM(quantity), 0) FROM batches')->fetchColumn();
-        $pdo->exec('UPDATE batches SET quantity = 0');
-        auditLog($pdo, 'clear_inventory', 'inventory', null, "Set all inventory quantities to zero ($batchCount batches, $oldUnits units)");
+        foreach ($tables as $table) {
+            $exists = $pdo->query("SELECT 1 FROM sqlite_master WHERE type='table' AND name=" . $pdo->quote($table))->fetchColumn();
+            if ($exists) {
+                $pdo->exec("DELETE FROM $table");
+            }
+        }
+        auditLog($pdo, 'clear_inventory', 'inventory', null, "Removed all batches and quantities ($batchCount batches, $oldUnits units)");
         $pdo->commit();
-        flashSet('success', "All inventory quantities were set to zero ($oldUnits units from $batchCount batches). Product names, categories, suppliers and settings were kept.");
+        flashSet('success', "All batches and quantities were removed ($batchCount batches, $oldUnits units). Product names, categories, suppliers and settings were kept.");
     } catch (Throwable $e) {
         if ($pdo->inTransaction()) {
             $pdo->rollBack();

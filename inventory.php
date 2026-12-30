@@ -352,6 +352,7 @@ if ($viewBatches) {
     if ($filter === 'low') {
         $having[] = "COALESCE(SUM(b.quantity), 0) > 0 AND COALESCE(SUM(b.quantity), 0) <= m.reorder_level";
     }
+    // Products with no batches stay in the list with stock 0.
     if ($filter === 'expired') {
         $having[] = "SUM(CASE WHEN b.expiry_date < date('now') AND b.expiry_date < '9000-01-01' AND b.quantity > 0 THEN 1 ELSE 0 END) > 0";
     }
@@ -364,7 +365,7 @@ if ($viewBatches) {
 
     $fromSql = "
         FROM medicines m
-        JOIN batches b ON b.medicine_id = m.id AND {$activeSql}
+        LEFT JOIN batches b ON b.medicine_id = m.id AND {$activeSql}
         LEFT JOIN categories c ON c.id = m.category_id
     ";
     $prodWhere = [];
@@ -578,11 +579,11 @@ if ($export !== '') {
 // ── Counts (similar to current page — global active batches) ───────────────
 $countScope = "COALESCE(status,'active')='active'";
 $counts = [
-    'all' => (int)$pdo->query("SELECT COUNT(DISTINCT medicine_id) FROM batches WHERE {$countScope}")->fetchColumn(),
+    'all' => (int)$pdo->query("SELECT COUNT(*) FROM medicines")->fetchColumn(),
     'low' => (int)$pdo->query("
         SELECT COUNT(*) FROM (
             SELECT m.id FROM medicines m
-            JOIN batches b ON b.medicine_id = m.id AND COALESCE(b.status,'active')='active'
+            LEFT JOIN batches b ON b.medicine_id = m.id AND COALESCE(b.status,'active')='active'
             GROUP BY m.id
             HAVING COALESCE(SUM(b.quantity), 0) > 0
                AND COALESCE(SUM(b.quantity), 0) <= m.reorder_level
@@ -599,7 +600,7 @@ $counts = [
     'out' => (int)$pdo->query("
         SELECT COUNT(*) FROM (
             SELECT m.id FROM medicines m
-            JOIN batches b ON b.medicine_id = m.id AND COALESCE(b.status,'active')='active'
+            LEFT JOIN batches b ON b.medicine_id = m.id AND COALESCE(b.status,'active')='active'
             GROUP BY m.id
             HAVING COALESCE(SUM(b.quantity), 0) = 0
         )
@@ -620,9 +621,8 @@ foreach (expiryWithinPresets() as $wKey => $wMeta) {
 
 $typeCounts = ['all' => 0, 'medicine' => 0, 'cosmetic' => 0, 'equipment' => 0];
 foreach ($pdo->query("
-    SELECT COALESCE(m.product_type,'medicine') AS t, COUNT(DISTINCT m.id) AS c
+    SELECT COALESCE(m.product_type,'medicine') AS t, COUNT(m.id) AS c
     FROM medicines m
-    JOIN batches b ON b.medicine_id = m.id AND COALESCE(b.status,'active')='active'
     GROUP BY t
 ") as $row) {
     if (isset($typeCounts[$row['t']])) {
