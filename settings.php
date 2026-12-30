@@ -341,17 +341,27 @@ renderSidebar();
       </div>
     </div>
 
-    <?php if (can('sales.clear_all')): ?>
+    <?php if (can('sales.clear_all') || can('inventory.clear_all')): ?>
     <div class="card" style="border-color:rgba(242,95,92,0.3);">
       <div class="card-header"><span class="card-title" style="color:var(--danger);">Danger Zone</span></div>
       <p style="font-size:13px;color:var(--text-300);margin-bottom:16px;">These actions are irreversible. Proceed with caution.</p>
       <div style="display:flex;flex-direction:column;gap:10px;">
+        <?php if (can('inventory.clear_all')): ?>
+        <form method="POST" action="actions.php" onsubmit="return confirm('Erase ALL inventory quantities? Every batch and stock list will be emptied. Product names, categories, suppliers and settings stay. This cannot be undone!')">
+          <input type="hidden" name="act" value="clear_inventory">
+          <button type="submit" class="btn btn-danger" style="width:100%;">
+            <i data-lucide="package-x"></i> Erase All Inventory Quantities
+          </button>
+        </form>
+        <?php endif; ?>
+        <?php if (can('sales.clear_all')): ?>
         <form method="POST" action="actions.php" onsubmit="return confirm('Clear ALL sales data? This cannot be undone!')">
           <input type="hidden" name="act" value="clear_sales">
           <button type="submit" class="btn btn-danger" style="width:100%;">
             <i data-lucide="trash-2"></i> Clear All Sales Data
           </button>
         </form>
+        <?php endif; ?>
       </div>
     </div>
     <?php endif; ?>

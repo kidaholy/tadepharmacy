@@ -67,8 +67,9 @@ function permissionCatalog(): array {
             'categories.manage' => 'Manage Categories',
         ],
         'System' => [
-            'sales.clear_all'  => 'Clear All Sales Data',
-            'system.backup'    => 'Create & Download Backups',
+            'sales.clear_all'     => 'Clear All Sales Data',
+            'inventory.clear_all' => 'Erase All Inventory Quantities',
+            'system.backup'       => 'Create & Download Backups',
         ],
     ];
 }

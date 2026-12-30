@@ -22,5 +22,49 @@ if ($act === 'clear_sales') {
     exit;
 }
 
+if ($act === 'clear_inventory') {
+    if (!can('inventory.clear_all')) {
+        flashSet('error', 'You do not have permission to erase inventory quantities.');
+        header('Location: settings.php');
+        exit;
+    }
+    $pdo = getDB();
+    require_once __DIR__ . '/inventory_lib.php';
+    require_once __DIR__ . '/purchases_lib.php';
+
+    // Stock lists only. Product names, categories, suppliers, locations and settings stay.
+    $tables = [
+        'stock_movements',
+        'external_stock_loans',
+        'stock_exchange_products',
+        'stock_exchanges',
+        'stock_transfer_items',
+        'stock_transfers',
+        'stock_adjustments',
+        'batches',
+    ];
+
+    $pdo->beginTransaction();
+    try {
+        $batchCount = (int) $pdo->query('SELECT COUNT(*) FROM batches')->fetchColumn();
+        foreach ($tables as $table) {
+            $exists = $pdo->query("SELECT 1 FROM sqlite_master WHERE type='table' AND name=" . $pdo->quote($table))->fetchColumn();
+            if ($exists) {
+                $pdo->exec("DELETE FROM $table");
+            }
+        }
+        auditLog($pdo, 'clear_inventory', 'inventory', null, "Erased all inventory quantities ($batchCount batches removed)");
+        $pdo->commit();
+        flashSet('success', "All inventory quantities were erased ($batchCount batches removed). Product names, categories, suppliers and settings were kept.");
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        flashSet('error', 'Could not erase inventory quantities: ' . $e->getMessage());
+    }
+    header('Location: settings.php');
+    exit;
+}
+
 header('Location: index.php');
 exit;
