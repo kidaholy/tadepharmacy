@@ -123,23 +123,15 @@ if [ "$SECOND_DIR" != "$TADE_DIR" ]; then
   cp "$REPO_DIR/config.addis-hiwot.php" "$SECOND_DIR/config.php"
 fi
 
-# 3. Addis Hiwot first fill: if its database exists but has no stock batches yet,
-# copy the inventory lists from Tade once. Existing rows are never doubled.
+# 3. Addis Hiwot first fill: copy all inventory lists from Tade once, the first
+# time a deploy runs with the new code. A marker file records that it was done.
 PHP_BIN="$(find_php || true)"
-if [ "$SECOND_DIR" != "$TADE_DIR" ] && [ -n "$PHP_BIN" ] && [ -f "$TADE_DIR/data/pharmacy.db" ] && [ -f "$SECOND_DIR/data/pharmacy.db" ] && [ -f "$REPO_DIR/copy-inventory.php" ]; then
-  NEED_COPY="$("$PHP_BIN" -r '
-    try {
-      $src = new PDO("sqlite:" . $argv[1]);
-      $dst = new PDO("sqlite:" . $argv[2]);
-      $tables = $dst->query("SELECT name FROM sqlite_master")->fetchAll(PDO::FETCH_COLUMN);
-      if (!in_array("medicines", $tables, true) || !in_array("batches", $tables, true)) { echo "0"; exit; }
-      $srcB = (int)$src->query("SELECT COUNT(*) FROM batches WHERE quantity > 0")->fetchColumn();
-      $dstB = (int)$dst->query("SELECT COUNT(*) FROM batches")->fetchColumn();
-      echo ($srcB > 0 && $dstB === 0) ? "1" : "0";
-    } catch (Throwable $e) { echo "0"; }
-  ' "$TADE_DIR/data/pharmacy.db" "$SECOND_DIR/data/pharmacy.db" 2>/dev/null || echo "0")"
-  if [ "$NEED_COPY" = "1" ]; then
-    "$PHP_BIN" "$REPO_DIR/copy-inventory.php" "$TADE_DIR/data/pharmacy.db" "$SECOND_DIR/data/pharmacy.db" || echo "WARN: inventory copy failed"
+COPIED_MARK="$SECOND_DIR/data/.inventory-copied"
+if [ "$SECOND_DIR" != "$TADE_DIR" ] && [ -n "$PHP_BIN" ] && [ -f "$TADE_DIR/data/pharmacy.db" ] && [ -f "$SECOND_DIR/data/pharmacy.db" ] && [ -f "$REPO_DIR/copy-inventory.php" ] && [ ! -f "$COPIED_MARK" ]; then
+  if "$PHP_BIN" "$REPO_DIR/copy-inventory.php" "$TADE_DIR/data/pharmacy.db" "$SECOND_DIR/data/pharmacy.db"; then
+    touch "$COPIED_MARK"
+  else
+    echo "WARN: inventory copy failed; it will run again on the next deploy"
   fi
 fi
 

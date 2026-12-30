@@ -9,8 +9,9 @@
  *   source: $HOME/public_html/data/pharmacy.db               (Tade, read-only)
  *   target: $HOME/public_html/addis-hiwot/data/pharmacy.db   (Addis Hiwot)
  *
- * Copies: categories, suppliers, medicines, and batches that still have stock.
- * Does not copy users, sales, purchases, payments or settings.
+ * Copies all inventory lists: categories, suppliers, locations, medicines,
+ * and all batches (including batches with zero quantity).
+ * Does not copy users, customers, sales, purchases, payments or settings.
  * Safe to run again: existing rows are matched and skipped, never doubled.
  */
 
@@ -54,7 +55,7 @@ try {
     copyInventoryFail('Cannot open database: ' . $e->getMessage());
 }
 
-foreach (['categories', 'suppliers', 'medicines', 'batches'] as $table) {
+foreach (['categories', 'suppliers', 'locations', 'medicines', 'batches'] as $table) {
     $exists = $dst->query("SELECT 1 FROM sqlite_master WHERE type='table' AND name=" . $dst->quote($table))->fetchColumn();
     if (!$exists) {
         copyInventoryFail("Target database has no '$table' table. Open the Addis Hiwot site once first.");
@@ -90,8 +91,8 @@ function norm(?string $v): string {
     return strtolower(trim(preg_replace('/\s+/', ' ', (string)$v)));
 }
 
-$added = ['categories' => 0, 'suppliers' => 0, 'medicines' => 0, 'batches' => 0];
-$kept = ['categories' => 0, 'suppliers' => 0, 'medicines' => 0, 'batches' => 0];
+$added = ['categories' => 0, 'suppliers' => 0, 'locations' => 0, 'medicines' => 0, 'batches' => 0];
+$kept = ['categories' => 0, 'suppliers' => 0, 'locations' => 0, 'medicines' => 0, 'batches' => 0];
 $restored = ['batches' => 0];
 
 try {
@@ -147,7 +148,32 @@ try {
         $added['suppliers']++;
     }
 
-    // 3. Medicines: match by name + strength + dosage form + product type.
+    // 3. Locations: match by code, or by name.
+    $dstLocs = [];
+    foreach ($dst->query('SELECT id, name, code FROM locations') as $r) {
+        $code = norm($r['code']);
+        if ($code !== '') {
+            $dstLocs['c:' . $code] = (int)$r['id'];
+        }
+        $dstLocs['n:' . norm($r['name'])] = (int)$r['id'];
+    }
+    foreach ($src->query('SELECT * FROM locations ORDER BY id') as $row) {
+        $code = norm($row['code'] ?? '');
+        $nameKey = 'n:' . norm($row['name'] ?? '');
+        if (($code !== '' && isset($dstLocs['c:' . $code])) || isset($dstLocs[$nameKey])) {
+            $kept['locations']++;
+            continue;
+        }
+        $data = copyRowData($src, $dst, 'locations', $row, ['id']);
+        $newId = insertRow($dst, 'locations', $data);
+        if ($code !== '') {
+            $dstLocs['c:' . $code] = $newId;
+        }
+        $dstLocs[$nameKey] = $newId;
+        $added['locations']++;
+    }
+
+    // 4. Medicines: match by name + strength + dosage form + product type.
     $medMap = [];
     $dstMeds = [];
     foreach ($dst->query("SELECT id, name, COALESCE(strength,'') AS strength, COALESCE(dosage_form,'') AS dosage_form, COALESCE(product_type,'medicine') AS pt FROM medicines") as $r) {
@@ -169,7 +195,7 @@ try {
         $added['medicines']++;
     }
 
-    // 4. Batches that still have stock: match by medicine + batch number + expiry date.
+    // 5. All batches (including zero quantity): match by medicine + batch number + expiry date.
     // If Addis Hiwot already has the batch but its quantity is zero, restore the quantity.
     $dstBatches = [];
     $dstBatchQty = [];
@@ -179,7 +205,7 @@ try {
         $dstBatchQty[$bid] = (int)$r['quantity'];
     }
     $setQty = $dst->prepare('UPDATE batches SET quantity = ? WHERE id = ?');
-    foreach ($src->query('SELECT * FROM batches WHERE quantity > 0 ORDER BY id') as $row) {
+    foreach ($src->query('SELECT * FROM batches ORDER BY id') as $row) {
         $medId = $medMap[(int)$row['medicine_id']] ?? 0;
         if (!$medId) {
             continue;
@@ -187,9 +213,10 @@ try {
         $bkey = $medId . '|' . norm($row['batch_number']) . '|' . (string)$row['expiry_date'];
         if (isset($dstBatches[$bkey])) {
             $existingId = $dstBatches[$bkey];
-            if (($dstBatchQty[$existingId] ?? 0) === 0) {
-                $setQty->execute([(int)$row['quantity'], $existingId]);
-                $dstBatchQty[$existingId] = (int)$row['quantity'];
+            $srcQty = (int)$row['quantity'];
+            if ($srcQty > 0 && ($dstBatchQty[$existingId] ?? 0) === 0) {
+                $setQty->execute([$srcQty, $existingId]);
+                $dstBatchQty[$existingId] = $srcQty;
                 $restored['batches']++;
             } else {
                 $kept['batches']++;
@@ -216,8 +243,8 @@ try {
 
 echo "Source: $sourcePath\n";
 echo "Target: $targetPath\n";
-echo "Added:    {$added['categories']} categories, {$added['suppliers']} suppliers, {$added['medicines']} medicines, {$added['batches']} batches\n";
-echo "Already there (skipped): {$kept['categories']} categories, {$kept['suppliers']} suppliers, {$kept['medicines']} medicines, {$kept['batches']} batches\n";
+echo "Added:    {$added['categories']} categories, {$added['suppliers']} suppliers, {$added['locations']} locations, {$added['medicines']} medicines, {$added['batches']} batches\n";
+echo "Already there (skipped): {$kept['categories']} categories, {$kept['suppliers']} suppliers, {$kept['locations']} locations, {$kept['medicines']} medicines, {$kept['batches']} batches\n";
 echo "Zero-quantity batches restored: {$restored['batches']}\n";
 
 $medCount = (int)$dst->query('SELECT COUNT(*) FROM medicines')->fetchColumn();
