@@ -5,9 +5,24 @@
 set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "$0")" && pwd)"
-HOME_DIR="${HOME_DIR:-/home/tadehpjd}"
-TADE_DIR="$HOME_DIR/public_html"
+HOME_DIR="${HOME_DIR:-${HOME:-}}"
+if [ -z "$HOME_DIR" ]; then
+  HOME_DIR="$(getent passwd "$(id -un)" 2>/dev/null | cut -d: -f6 || true)"
+fi
+[ -n "$HOME_DIR" ] || { echo "ERROR: home folder not found"; exit 1; }
+
 SECOND_SLUG="addis-hiwot"
+
+# Find Tade Pharmacy's live folder (usually public_html).
+if [ -z "${TADE_DIR:-}" ]; then
+  if [ -f "$HOME_DIR/public_html/index.php" ] || [ -d "$HOME_DIR/public_html/data" ]; then
+    TADE_DIR="$HOME_DIR/public_html"
+  elif [ -f "$HOME_DIR/tadepharmacy/index.php" ]; then
+    TADE_DIR="$HOME_DIR/tadepharmacy"
+  else
+    TADE_DIR="$HOME_DIR/public_html"
+  fi
+fi
 
 find_php() {
   local p
