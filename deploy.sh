@@ -5,6 +5,7 @@
 set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "$0")" && pwd)"
+chmod +x "$REPO_DIR/deploy.sh" "$REPO_DIR/autodeploy.sh" "$REPO_DIR/setup-server.sh" 2>/dev/null || true
 HOME_DIR="${HOME_DIR:-${HOME:-}}"
 if [ -z "$HOME_DIR" ]; then
   HOME_DIR="$(getent passwd "$(id -un)" 2>/dev/null | cut -d: -f6 || true)"
