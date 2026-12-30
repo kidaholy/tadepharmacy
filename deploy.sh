@@ -24,6 +24,7 @@ EXCLUDES=(
   --exclude='deploy.sh'
   --exclude='autodeploy.sh'
   --exclude='config.addis-hiwot.php'
+  --exclude='setup-server.sh'
 )
 
 # 1. Tade Pharmacy uses config.php and its existing data/ folder.
