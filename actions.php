@@ -57,6 +57,8 @@ if ($act === 'clear_inventory') {
         }
         auditLog($pdo, 'clear_inventory', 'inventory', null, "Removed all batches and quantities ($batchCount batches, $oldUnits units)");
         $pdo->commit();
+        // Stop deploy from refilling the lists from Tade after an erase.
+        @file_put_contents(APP_DATA_DIR . '/.inventory-cleared', date('c'));
         flashSet('success', "All batches and quantities were removed ($batchCount batches, $oldUnits units). Product names, categories, suppliers and settings were kept.");
     } catch (Throwable $e) {
         if ($pdo->inTransaction()) {

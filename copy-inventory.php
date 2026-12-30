@@ -234,6 +234,8 @@ try {
     }
 
     $dst->exec('COMMIT');
+    // A manual copy turns the automatic list refill back on.
+    @unlink(dirname($targetPath) . '/.inventory-cleared');
 } catch (PDOException $e) {
     if ($dst->inTransaction()) {
         $dst->exec('ROLLBACK');

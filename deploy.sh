@@ -123,15 +123,29 @@ if [ "$SECOND_DIR" != "$TADE_DIR" ]; then
   cp "$REPO_DIR/config.addis-hiwot.php" "$SECOND_DIR/config.php"
 fi
 
-# 3. Addis Hiwot first fill: copy all inventory lists from Tade once, the first
-# time a deploy runs with the new code. A marker file records that it was done.
+# 3. Addis Hiwot inventory fill: add any missing inventory lists from Tade.
+# Runs on every deploy while Addis Hiwot has fewer batches than Tade.
+# The erase button writes .inventory-cleared to stop this refill.
 PHP_BIN="$(find_php || true)"
-COPIED_MARK="$SECOND_DIR/data/.inventory-copied"
-if [ "$SECOND_DIR" != "$TADE_DIR" ] && [ -n "$PHP_BIN" ] && [ -f "$TADE_DIR/data/pharmacy.db" ] && [ -f "$SECOND_DIR/data/pharmacy.db" ] && [ -f "$REPO_DIR/copy-inventory.php" ] && [ ! -f "$COPIED_MARK" ]; then
-  if "$PHP_BIN" "$REPO_DIR/copy-inventory.php" "$TADE_DIR/data/pharmacy.db" "$SECOND_DIR/data/pharmacy.db"; then
-    touch "$COPIED_MARK"
-  else
-    echo "WARN: inventory copy failed; it will run again on the next deploy"
+CLEARED_MARK="$SECOND_DIR/data/.inventory-cleared"
+if [ "$SECOND_DIR" != "$TADE_DIR" ] && [ -n "$PHP_BIN" ] && [ -f "$TADE_DIR/data/pharmacy.db" ] && [ -f "$SECOND_DIR/data/pharmacy.db" ] && [ -f "$REPO_DIR/copy-inventory.php" ] && [ ! -f "$CLEARED_MARK" ]; then
+  NEED_COPY="$("$PHP_BIN" -r '
+    try {
+      $src = new PDO("sqlite:" . $argv[1]);
+      $dst = new PDO("sqlite:" . $argv[2]);
+      $tables = $dst->query("SELECT name FROM sqlite_master")->fetchAll(PDO::FETCH_COLUMN);
+      if (!in_array("medicines", $tables, true) || !in_array("batches", $tables, true)) { echo "0"; exit; }
+      $srcB = (int)$src->query("SELECT COUNT(*) FROM batches")->fetchColumn();
+      $dstB = (int)$dst->query("SELECT COUNT(*) FROM batches")->fetchColumn();
+      echo ($dstB < $srcB) ? "1" : "0";
+    } catch (Throwable $e) { echo "0"; }
+  ' "$TADE_DIR/data/pharmacy.db" "$SECOND_DIR/data/pharmacy.db" 2>/dev/null || echo "0")"
+  if [ "$NEED_COPY" = "1" ]; then
+    if "$PHP_BIN" "$REPO_DIR/copy-inventory.php" "$TADE_DIR/data/pharmacy.db" "$SECOND_DIR/data/pharmacy.db"; then
+      echo "Addis Hiwot inventory lists topped up from Tade."
+    else
+      echo "WARN: inventory copy failed; it will run again on the next deploy"
+    fi
   fi
 fi
 
