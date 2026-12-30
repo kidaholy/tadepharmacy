@@ -347,7 +347,7 @@ renderSidebar();
       <p style="font-size:13px;color:var(--text-300);margin-bottom:16px;">These actions are irreversible. Proceed with caution.</p>
       <div style="display:flex;flex-direction:column;gap:10px;">
         <?php if (can('inventory.clear_all')): ?>
-        <form method="POST" action="actions.php" onsubmit="return confirm('Erase ALL inventory quantities? Every batch and stock list will be emptied. Product names, categories, suppliers and settings stay. This cannot be undone!')">
+        <form method="POST" action="actions.php" onsubmit="return confirm('Erase ALL inventory quantities? Every quantity becomes zero. Product names, lists, categories, suppliers and settings stay. This cannot be undone!')">
           <input type="hidden" name="act" value="clear_inventory">
           <button type="submit" class="btn btn-danger" style="width:100%;">
             <i data-lucide="package-x"></i> Erase All Inventory Quantities
