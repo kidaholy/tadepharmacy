@@ -92,6 +92,7 @@ function norm(?string $v): string {
 
 $added = ['categories' => 0, 'suppliers' => 0, 'medicines' => 0, 'batches' => 0];
 $kept = ['categories' => 0, 'suppliers' => 0, 'medicines' => 0, 'batches' => 0];
+$restored = ['batches' => 0];
 
 try {
     $dst->exec('BEGIN IMMEDIATE');
@@ -169,10 +170,15 @@ try {
     }
 
     // 4. Batches that still have stock: match by medicine + batch number + expiry date.
+    // If Addis Hiwot already has the batch but its quantity is zero, restore the quantity.
     $dstBatches = [];
-    foreach ($dst->query('SELECT id, medicine_id, batch_number, expiry_date FROM batches') as $r) {
-        $dstBatches[(int)$r['medicine_id'] . '|' . norm($r['batch_number']) . '|' . (string)$r['expiry_date']] = (int)$r['id'];
+    $dstBatchQty = [];
+    foreach ($dst->query('SELECT id, medicine_id, batch_number, expiry_date, quantity FROM batches') as $r) {
+        $bid = (int)$r['id'];
+        $dstBatches[(int)$r['medicine_id'] . '|' . norm($r['batch_number']) . '|' . (string)$r['expiry_date']] = $bid;
+        $dstBatchQty[$bid] = (int)$r['quantity'];
     }
+    $setQty = $dst->prepare('UPDATE batches SET quantity = ? WHERE id = ?');
     foreach ($src->query('SELECT * FROM batches WHERE quantity > 0 ORDER BY id') as $row) {
         $medId = $medMap[(int)$row['medicine_id']] ?? 0;
         if (!$medId) {
@@ -180,7 +186,14 @@ try {
         }
         $bkey = $medId . '|' . norm($row['batch_number']) . '|' . (string)$row['expiry_date'];
         if (isset($dstBatches[$bkey])) {
-            $kept['batches']++;
+            $existingId = $dstBatches[$bkey];
+            if (($dstBatchQty[$existingId] ?? 0) === 0) {
+                $setQty->execute([(int)$row['quantity'], $existingId]);
+                $dstBatchQty[$existingId] = (int)$row['quantity'];
+                $restored['batches']++;
+            } else {
+                $kept['batches']++;
+            }
             continue;
         }
         $data = copyRowData($src, $dst, 'batches', $row, ['id', 'purchase_id']);
@@ -205,6 +218,7 @@ echo "Source: $sourcePath\n";
 echo "Target: $targetPath\n";
 echo "Added:    {$added['categories']} categories, {$added['suppliers']} suppliers, {$added['medicines']} medicines, {$added['batches']} batches\n";
 echo "Already there (skipped): {$kept['categories']} categories, {$kept['suppliers']} suppliers, {$kept['medicines']} medicines, {$kept['batches']} batches\n";
+echo "Zero-quantity batches restored: {$restored['batches']}\n";
 
 $medCount = (int)$dst->query('SELECT COUNT(*) FROM medicines')->fetchColumn();
 $batchCount = (int)$dst->query('SELECT COUNT(*) FROM batches')->fetchColumn();
