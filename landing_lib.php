@@ -48,7 +48,7 @@ function landingFeatureDefs(): array {
 }
 
 function landingDefaults(): array {
-    return [
+    $defaults = [
         'landing_eyebrow'        => 'Trusted community pharmacy · Addis Ababa',
         'landing_headline'       => 'Quality medicines, expert care',
         'landing_lead'           => 'TADE Pharmacy delivers safe, affordable medicines and professional guidance for families, clinics, and chronic-care patients across Ethiopia.',
@@ -94,6 +94,16 @@ function landingDefaults(): array {
         'landing_feature_6_desc'  => 'Bulk orders and recurring supply arrangements for clinics and institutions.',
         'landing_feature_6_icon'  => 'building-2',
     ];
+
+    // Use the configured pharmacy name for a fresh installation.
+    $name = DEFAULT_PHARMACY_NAME;
+    $titleName = ucwords(strtolower($name));
+    foreach ($defaults as $key => $value) {
+        if (is_string($value)) {
+            $defaults[$key] = str_replace(['TADE PHARMACY', 'TADE Pharmacy'], [$name, $titleName], $value);
+        }
+    }
+    return $defaults;
 }
 
 function getLandingContent(): array {

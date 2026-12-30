@@ -62,5 +62,5 @@ if (is_file($source . '.key')) {
 // The signed-in account may not exist in the restored database: sign out cleanly.
 $_SESSION = [];
 @session_destroy();
-@session_start();
+appSessionStart();
 restoreBack('success', 'Database restored from ' . $name . '.' . $keyNote . ' Please sign in again.', 'login.php?restored=1');

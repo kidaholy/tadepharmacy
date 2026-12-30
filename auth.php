@@ -4,7 +4,7 @@ require_once __DIR__ . '/security_lib.php';
 require_once __DIR__ . '/permissions_lib.php';
 
 if (session_status() === PHP_SESSION_NONE) {
-    session_start();
+    appSessionStart();
 }
 
 // Every POST must carry a valid CSRF token (form field or X-CSRF-Token header).

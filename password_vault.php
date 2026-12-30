@@ -14,7 +14,7 @@
 
 function passwordVaultKeyPath(): string
 {
-    return __DIR__ . '/data/password_vault.key';
+    return defined('VAULT_KEY_PATH') ? VAULT_KEY_PATH : __DIR__ . '/data/password_vault.key';
 }
 
 function passwordVaultKey(): string

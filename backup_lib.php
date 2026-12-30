@@ -11,7 +11,7 @@ require_once __DIR__ . '/security_lib.php';
  */
 
 function backupDir(): string {
-    $dir = __DIR__ . '/data/backups';
+    $dir = BACKUP_DIR;
     if (!is_dir($dir)) {
         @mkdir($dir, 0755, true);
     }
@@ -19,7 +19,7 @@ function backupDir(): string {
 }
 
 function backupVaultKeyPath(): string {
-    return __DIR__ . '/data/password_vault.key';
+    return VAULT_KEY_PATH;
 }
 
 function backupNamePattern(): string {

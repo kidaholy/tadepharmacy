@@ -286,7 +286,7 @@ renderSidebar();
       <button class="btn btn-primary" style="width:100%;"><i data-lucide="archive"></i> Create backup now</button>
     </form>
     <p style="font-size:12px;color:var(--text-300);padding:0 16px 12px;margin:0;">
-      Snapshots are written to <code>data/backups</code> together with a copy of the password-vault key.
+      Snapshots are written to <code><?= htmlspecialchars(appDataDirLabel()) ?>/backups</code> together with a copy of the password-vault key.
       Download one regularly so a copy lives off this computer.
     </p>
     <div style="display:flex;flex-direction:column;gap:8px;padding:0 16px 16px;">
@@ -335,7 +335,7 @@ renderSidebar();
       <div style="display:flex;flex-direction:column;gap:10px;font-size:13px;">
         <div style="display:flex;justify-content:space-between;"><span style="color:var(--text-300);">PHP Version</span><span style="color:var(--accent2);"><?= PHP_VERSION ?></span></div>
         <div style="display:flex;justify-content:space-between;"><span style="color:var(--text-300);">SQLite Version</span><span style="color:var(--accent2);"><?= SQLite3::version()['versionString'] ?></span></div>
-        <div style="display:flex;justify-content:space-between;"><span style="color:var(--text-300);">Database File</span><span style="color:var(--text-200);font-size:11px;">data/pharmacy.db</span></div>
+        <div style="display:flex;justify-content:space-between;"><span style="color:var(--text-300);">Database File</span><span style="color:var(--text-200);font-size:11px;"><?= htmlspecialchars(appDataDirLabel()) ?>/pharmacy.db</span></div>
         <div style="display:flex;justify-content:space-between;"><span style="color:var(--text-300);">DB Size</span><span style="color:var(--accent2);"><?= file_exists(DB_PATH) ? number_format(filesize(DB_PATH)/1024, 1) . ' KB' : '—' ?></span></div>
         <div style="display:flex;justify-content:space-between;"><span style="color:var(--text-300);">Server Time</span><span style="color:var(--text-200);"><?= date('Y-m-d H:i:s') ?></span></div>
       </div>

@@ -1,15 +1,99 @@
 <?php
 date_default_timezone_set('Africa/Addis_Ababa');
 
-define('DB_PATH', __DIR__ . '/data/pharmacy.db');
-define('PHARMACY_LOGO_PATH', __DIR__ . '/public/tade pharmacy.jpeg');
+/**
+ * Optional per-installation config in config.php (returns an array).
+ * Supported keys: pharmacy_name, pharmacy_logo, data_dir, session_name.
+ * Each installation folder keeps its own data folder by default, so a second
+ * pharmacy deployed in another folder or domain is fully independent.
+ */
+function appConfig(string $key, $default = null) {
+    static $config = null;
+    if ($config === null) {
+        $config = [];
+        $file = __DIR__ . '/config.php';
+        if (is_file($file)) {
+            $loaded = require $file;
+            if (is_array($loaded)) {
+                $config = $loaded;
+            }
+        }
+    }
+    return array_key_exists($key, $config) ? $config[$key] : $default;
+}
+
+function resolveAppPath(string $path, string $base = __DIR__): string {
+    $path = str_replace('\\', '/', trim($path));
+    if ($path === '') {
+        return $base;
+    }
+    if (preg_match('#^([A-Za-z]:/|/)#', $path)) {
+        return rtrim($path, '/');
+    }
+    return rtrim(str_replace('\\', '/', $base), '/') . '/' . trim($path, '/');
+}
+
+define('APP_DATA_DIR', resolveAppPath((string) appConfig('data_dir', 'data')));
+define('DB_PATH', APP_DATA_DIR . '/pharmacy.db');
+define('VAULT_KEY_PATH', APP_DATA_DIR . '/password_vault.key');
+define('BACKUP_DIR', APP_DATA_DIR . '/backups');
+define('DEFAULT_PHARMACY_NAME', (string) appConfig('pharmacy_name', 'TADE PHARMACY'));
+
+$appLogoRel = ltrim(str_replace('\\', '/', trim((string) appConfig('pharmacy_logo', 'public/tade pharmacy.jpeg'))), '/');
+define('PHARMACY_LOGO_REL', $appLogoRel);
+define('PHARMACY_LOGO_PATH', $appLogoRel === '' ? '' : __DIR__ . '/' . $appLogoRel);
 
 function pharmacyLogoUrl(): string {
-    return 'public/' . rawurlencode('tade pharmacy.jpeg');
+    if (PHARMACY_LOGO_REL === '') {
+        return '';
+    }
+    return implode('/', array_map('rawurlencode', explode('/', PHARMACY_LOGO_REL)));
 }
 
 function pharmacyLogoExists(): bool {
-    return is_file(PHARMACY_LOGO_PATH);
+    return PHARMACY_LOGO_PATH !== '' && is_file(PHARMACY_LOGO_PATH);
+}
+
+function appDataDirLabel(): string {
+    $appRoot = str_replace('\\', '/', __DIR__);
+    $dir = str_replace('\\', '/', APP_DATA_DIR);
+    if (str_starts_with($dir, $appRoot . '/')) {
+        return substr($dir, strlen($appRoot) + 1);
+    }
+    return $dir;
+}
+
+/**
+ * Start the login session with a scope that belongs to this install folder.
+ * Two installs under the same domain (for example /tade and /otherpharmacy)
+ * get separate cookies, so signing in to one never signs in to the other.
+ */
+function appSessionStart(): void {
+    if (session_status() !== PHP_SESSION_NONE) {
+        return;
+    }
+    $appRoot = str_replace('\\', '/', realpath(__DIR__) ?: __DIR__);
+    $docRoot = isset($_SERVER['DOCUMENT_ROOT']) ? realpath($_SERVER['DOCUMENT_ROOT']) : false;
+    $docRoot = $docRoot ? rtrim(str_replace('\\', '/', $docRoot), '/') : '';
+    $subPath = '';
+    if ($docRoot !== '' && str_starts_with($appRoot, $docRoot . '/')) {
+        $subPath = '/' . trim(substr($appRoot, strlen($docRoot)), '/') . '/';
+    }
+    $isSubfolder = $subPath !== '' && $subPath !== '/';
+    $customName = preg_replace('/[^A-Za-z0-9_]/', '_', (string) appConfig('session_name', ''));
+    if ($customName !== '') {
+        session_name($customName);
+    } elseif ($isSubfolder) {
+        session_name('PHPSESSID_' . substr(md5($appRoot), 0, 8));
+    }
+    if ($isSubfolder || $customName !== '') {
+        session_set_cookie_params([
+            'path' => $isSubfolder ? $subPath : '/',
+            'httponly' => true,
+            'samesite' => 'Lax',
+        ]);
+    }
+    session_start();
 }
 
 function renderPharmacyLogo(string $extraClass = ''): void {
@@ -32,8 +116,8 @@ function renderPharmacyFavicon(): void {
 function getDB(): PDO {
     static $pdo = null;
     if ($pdo === null) {
-        if (!is_dir(__DIR__ . '/data')) {
-            mkdir(__DIR__ . '/data', 0755, true);
+        if (!is_dir(APP_DATA_DIR)) {
+            mkdir(APP_DATA_DIR, 0755, true);
         }
         $pdo = new PDO('sqlite:' . DB_PATH);
         $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
@@ -333,16 +417,16 @@ function initDB(PDO $pdo): void {
 
     // Seed default settings
     $defaults = [
-        'pharmacy_name'    => 'TADE PHARMACY',
-        'pharmacy_phone'   => '+251 912 345 678',
-        'pharmacy_email'   => 'tade@pharmacy.com',
-        'pharmacy_address' => 'Addis Ababa, Ethiopia',
+        'pharmacy_name'    => DEFAULT_PHARMACY_NAME,
+        'pharmacy_phone'   => '',
+        'pharmacy_email'   => '',
+        'pharmacy_address' => '',
         'currency'         => 'ETB',
         'tax_rate'         => '0',
         'receipt_auto_print'     => '1',
         'receipt_show_preview'   => '1',
         'receipt_print_after_sale' => '0',
-        'receipt_footer'   => 'Thank you for choosing TADE PHARMACY!',
+        'receipt_footer'   => 'Thank you for choosing ' . DEFAULT_PHARMACY_NAME . '!',
         'telegram_daily_report' => '1',
         'telegram_report_time_1' => '09:00',
         'telegram_report_time_2' => '18:00',
@@ -723,12 +807,12 @@ function businessMonthUtcRange(): array {
 }
 
 function flashSet(string $type, string $message): void {
-    if (session_status() === PHP_SESSION_NONE) session_start();
+    appSessionStart();
     $_SESSION['flash'] = ['type' => $type, 'message' => $message];
 }
 
 function flashGet(): ?array {
-    if (session_status() === PHP_SESSION_NONE) session_start();
+    appSessionStart();
     if (empty($_SESSION['flash'])) return null;
     $flash = $_SESSION['flash'];
     unset($_SESSION['flash']);
