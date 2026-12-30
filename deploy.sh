@@ -1,13 +1,84 @@
 #!/bin/bash
 # Copy code from this Git clone to the live website folders.
-# Run by cPanel Git Version Control (.cpanel.yml) and by autodeploy.sh.
+# Run by cPanel Git Version Control (.cpanel.yml), autodeploy.sh and setup-server.sh.
 # Live databases, vault keys and backups in data/ are never overwritten.
 set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "$0")" && pwd)"
-HOME_DIR="/home/tadehpjd"
+HOME_DIR="${HOME_DIR:-/home/tadehpjd}"
 TADE_DIR="$HOME_DIR/public_html"
-SECOND_DIR="$TADE_DIR/addis-hiwot"
+SECOND_SLUG="addis-hiwot"
+
+find_php() {
+  local p
+  for p in "$(command -v php 2>/dev/null || true)" /usr/local/bin/php /usr/bin/php; do
+    [ -n "$p" ] && [ -x "$p" ] && { echo "$p"; return 0; }
+  done
+  for p in /opt/cpanel/ea-php*/root/usr/bin/php; do
+    [ -x "$p" ] && { echo "$p"; return 0; }
+  done
+  return 1
+}
+
+find_uapi() {
+  local p
+  for p in "$(command -v uapi 2>/dev/null || true)" /usr/local/cpanel/bin/uapi /usr/bin/uapi; do
+    [ -n "$p" ] && [ -x "$p" ] && { echo "$p"; return 0; }
+  done
+  return 1
+}
+
+find_rsync() {
+  local p
+  for p in "$(command -v rsync 2>/dev/null || true)" /usr/bin/rsync /usr/local/bin/rsync /bin/rsync; do
+    [ -n "$p" ] && [ -x "$p" ] && { echo "$p"; return 0; }
+  done
+  return 1
+}
+
+# Find the folder that serves the addis-hiwot subdomain (for example
+# addis-hiwot.yourdomain.com). It asks cPanel for the real document root.
+detect_second_dir() {
+  if [ -n "${SECOND_DIR:-}" ]; then
+    echo "$SECOND_DIR"
+    return 0
+  fi
+
+  local uapi php dir c
+  uapi="$(find_uapi || true)"
+  php="$(find_php || true)"
+  if [ -n "$uapi" ] && [ -n "$php" ]; then
+    dir="$("$uapi" --output=json SubDomain listsubdomains 2>/dev/null | "$php" -r '
+      $j = json_decode(stream_get_contents(STDIN), true);
+      if (!is_array($j)) { exit; }
+      $rows = $j["result"]["data"] ?? $j["data"] ?? [];
+      foreach ($rows as $row) {
+        $dom = strtolower((string)($row["domain"] ?? ""));
+        if (str_starts_with($dom, "addis-hiwot.") && !empty($row["dir"])) {
+          echo rtrim((string)$row["dir"], "/");
+          break;
+        }
+      }' 2>/dev/null || true)"
+    if [ -n "$dir" ] && [ -d "$dir" ]; then
+      echo "$dir"
+      return 0
+    fi
+  fi
+
+  # Fallback: usual folders where cPanel puts a subdomain document root.
+  for c in "$TADE_DIR/$SECOND_SLUG" "$HOME_DIR/$SECOND_SLUG" "$HOME_DIR/$SECOND_SLUG".* "$TADE_DIR/$SECOND_SLUG".*; do
+    if [ -d "$c" ]; then
+      echo "$c"
+      return 0
+    fi
+  done
+
+  echo "$TADE_DIR/$SECOND_SLUG"
+}
+
+SECOND_DIR="$(detect_second_dir)"
+RSYNC_BIN="$(find_rsync || true)"
+[ -n "$RSYNC_BIN" ] || { echo "ERROR: rsync not found"; exit 1; }
 
 mkdir -p "$TADE_DIR" "$SECOND_DIR" "$SECOND_DIR/data"
 chmod 755 "$SECOND_DIR/data" 2>/dev/null || true
@@ -23,15 +94,19 @@ EXCLUDES=(
   --exclude='tmp/'
   --exclude='deploy.sh'
   --exclude='autodeploy.sh'
-  --exclude='config.addis-hiwot.php'
   --exclude='setup-server.sh'
+  --exclude='config.addis-hiwot.php'
 )
 
 # 1. Tade Pharmacy uses config.php and its existing data/ folder.
-/usr/bin/rsync -a "${EXCLUDES[@]}" "$REPO_DIR/" "$TADE_DIR/"
+"$RSYNC_BIN" -a "${EXCLUDES[@]}" "$REPO_DIR/" "$TADE_DIR/"
 
-# 2. Addis Hiwot Pharmacy runs in its own folder with its own empty data/ folder.
-/usr/bin/rsync -a "${EXCLUDES[@]}" "$REPO_DIR/" "$SECOND_DIR/"
-/bin/cp "$REPO_DIR/config.addis-hiwot.php" "$SECOND_DIR/config.php"
+# 2. Addis Hiwot Pharmacy (subdomain folder) gets its own config.php and a fresh data/ folder.
+if [ "$SECOND_DIR" != "$TADE_DIR" ]; then
+  "$RSYNC_BIN" -a "${EXCLUDES[@]}" "$REPO_DIR/" "$SECOND_DIR/"
+  cp "$REPO_DIR/config.addis-hiwot.php" "$SECOND_DIR/config.php"
+fi
 
 echo "$(date '+%F %T') deployed $(git -C "$REPO_DIR" rev-parse --short HEAD 2>/dev/null || echo '?')"
+echo "Tade Pharmacy:   $TADE_DIR"
+echo "Addis Hiwot:     $SECOND_DIR"

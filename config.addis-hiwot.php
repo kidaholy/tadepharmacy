@@ -1,7 +1,8 @@
 <?php
 /**
- * Settings for the Addis Hiwot Pharmacy site (public_html/addis-hiwot).
- * deploy.sh copies this file to public_html/addis-hiwot/config.php on each deploy.
+ * Settings for the Addis Hiwot Pharmacy site on its own subdomain
+ * (addis-hiwot.<your domain>). deploy.sh copies this file to the subdomain
+ * document root as config.php on each deploy.
  *
  * Logo: put the image in public/ with the name below, or set pharmacy_logo to ''
  * to show the default cross icon.
